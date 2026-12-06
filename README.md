@@ -60,7 +60,11 @@ Everything stays **100 % local** — no upload, no account, no network call, no 
 - 🆕 **Strata >= 0.2.16 & Qwen4-35B-A3B ready** — supports both the new `terminal/` layout and legacy checkouts; auto-detects **Flash-Next (GGUF)**, **Qwen4-35B-A3B (GGUF, e.g. Unsloth / SC117)**, and **Qwen4-35B-A3B (`.strata`)**; includes a collapsible **Optional Tuning** panel (`fit_max_tokens`, `sampling`, and engine flags).
 
 > **⚠️ Recommendation for Qwen4-35B-A3B on Strata v0.2.28 (engine 0.1.74):**
-> We strongly recommend using **GGUF builds** (such as Unsloth / SC117 `UD-Q4_K_XL`) instead of Strata's three `.strata` builds (**Compact / Balanced / Ultra**) for now. On the current `strata-q4-lite` engine, the `.strata` builds may fail to cleanly offload experts to system RAM on Windows (causing VRAM exhaustion / WDDM shared GPU memory spill) and do not yet support image/vision input, whereas the GGUF path runs with full hybrid GPU + RAM offloading and working `mmproj` vision.
+> We strongly recommend using **GGUF builds** (such as [SC117/Qwen4-35B-A3B-abliterated-UD-GGUF][sc117-qwen4-pack] `UD-Q4_K_XL`) instead of Strata's three `.strata` builds (**Compact / Balanced / Ultra**) for now. On the current `strata-q4-lite` engine, the `.strata` builds may fail to cleanly offload experts to system RAM on Windows (causing VRAM exhaustion / WDDM shared GPU memory spill) and do not yet support image/vision input, whereas the GGUF path runs with full hybrid GPU + RAM offloading and working `mmproj` vision.
+>
+> **Measured reference (RTX 5090 D 24 GB + 96 GB RAM, 262K context):**
+> - **Qwen4-35B-A3B `UD-Q4_K_XL` (GGUF):** ~**170 tok/s**
+> - **Qwen3.8-Flash-Next 125B (GGUF):** ~**120 tok/s**
 
 #### MTP (draft layer) handling
 
@@ -282,14 +286,18 @@ No. The launcher talks to `serve/server.py` and opens your browser. Works with a
 - 🔁 **可重复执行**：已生成的 pack 会自动跳过（`--repack` 为命令行参数，可强制重建）；多模型互不干扰。
 - 🛡️ **无硬编码路径**：仓库内不含任何个人绝对路径，解压即用。
 - 🆕 **全面适配最新版 Strata（0.2.16+）与 Qwen4-35B-A3B**：同时兼容新版 `terminal/` 目录结构与旧版结构；自动识别 **Flash-Next (GGUF)**、**Qwen4-35B-A3B (GGUF)**、**Qwen4-35B-A3B (`.strata`)** 三种模式；内置折叠式**可选调优面板**（`fit_max_tokens`、`sampling` 及引擎参数）。
-- 🏷️ **自动 tag 清洗**：去掉分片后缀、厂商前缀与非法字符。例如
+- 🏷️ **自动 tag 清洗**：去掉分片后缀、厂商前缀与非法字符。例如 `Qwen3.8-Flash-Next-GSQ-RCO-abliterated-IQ3_S-00001-of-00002` → `abliterated-iq3_s`（厂商前缀列在 `importer.py` 顶部的 `_TAG_VENDOR_PREFIXES`，可自行增删）。
+- 🙏 **示例模型包**：
+  - [SC117](https://huggingface.co/SC117) 的 [`Qwen3.8-Flash-Next-GSQ-RCO-abliterated-GGUF`][sc117-pack]（125B，Apache-2.0）
+  - [SC117](https://huggingface.co/SC117) 的 [`Qwen4-35B-A3B-abliterated-UD-GGUF`][sc117-qwen4-pack]（35B-A3B Unsloth UD 量化）
+  - 本工具均照上述模型包的目录布局开发并实测；上游量化与消融的完整出处见各自模型卡。
 
 > **⚠️ 关于 Qwen4-35B-A3B 的版本建议（Strata v0.2.28 / 引擎 0.1.74）：**
-> 现阶段**强烈建议优先使用 GGUF 版本**（例如基于 Unsloth / SC117 量化的 `UD-Q4_K_XL` 等），**暂不建议使用 Strata 官方的那三个 `.strata` 版本（Compact / Balanced / Ultra）**：在当前版本的 `strata-q4-lite` 引擎上，这三个 `.strata` 版本在 Windows 下可能无法正常将冷门专家卸载到系统内存（容易顶满显存、触发 WDDM 共享内存溢出或 OOM），且暂不支持视觉；而 GGUF 路径走 `strata.exe`（`q4_lite` 几何），可正常使用 GPU + 内存混合专家缓存并完整支持 `mmproj` 视觉识别。
-  `Qwen3.8-Flash-Next-GSQ-RCO-abliterated-IQ3_S-00001-of-00002` → `abliterated-iq3_s`（厂商前缀列在 `importer.py` 顶部的
-  `_TAG_VENDOR_PREFIXES`，可自行增删）。
-- 🙏 **示例模型包**：[SC117](https://huggingface.co/SC117) 的 [`Qwen3.8-Flash-Next-GSQ-RCO-abliterated-GGUF`][sc117-pack]
-  （Apache-2.0）——本工具就是照这个包的目录布局开发并实测的；上游量化与消融的完整出处见它自己的模型卡。
+> 现阶段**强烈建议优先使用 GGUF 版本**（例如基于 Unsloth / SC117 量化的 [`UD-Q4_K_XL`][sc117-qwen4-pack] 等），**暂不建议使用 Strata 官方的那三个 `.strata` 版本（Compact / Balanced / Ultra）**：在当前版本的 `strata-q4-lite` 引擎上，这三个 `.strata` 版本在 Windows 下可能无法正常将冷门专家卸载到系统内存（容易顶满显存、触发 WDDM 共享内存溢出或 OOM），且暂不支持视觉；而 GGUF 路径走 `strata.exe`（`q4_lite` 几何），可正常使用 GPU + 内存混合专家缓存并完整支持 `mmproj` 视觉识别。
+>
+> **实测速度参考（RTX 5090 D 24GB + 96GB 内存，262K 上下文）：**
+> - **Qwen4-35B-A3B `UD-Q4_K_XL`（GGUF）：约 170 token/s**
+> - **Qwen3.8-Flash-Next 125B（GGUF）：约 120 token/s**
 
 ### 命令行模式
 
@@ -328,8 +336,9 @@ model file name. Please strip personal paths from anything you paste.
 Built on top of [**Strata**](https://github.com/Niko1221/Strata) by [Niko1221](https://github.com/Niko1221) —
 go star [the main repo](https://github.com/Niko1221/Strata) too, that is where the real engineering lives.
 
-The model pack named in the examples — the build this importer was written and tested against — is
-[SC117/Qwen3.8-Flash-Next-GSQ-RCO-abliterated-GGUF][sc117-pack] (Apache-2.0); its own model card carries the full
+The model packs named in the examples — the builds this importer was written and tested against — are
+[SC117/Qwen3.8-Flash-Next-GSQ-RCO-abliterated-GGUF][sc117-pack] (Apache-2.0) and
+[SC117/Qwen4-35B-A3B-abliterated-UD-GGUF][sc117-qwen4-pack]; their own model cards carry the full
 upstream provenance. This importer is an independent community tool, not affiliated with Strata or any model publisher.
 
 ## License
@@ -360,5 +369,6 @@ so check those before publishing outputs.
 [license-url]: LICENSE
 [star-shield]: https://img.shields.io/github/stars/adamandama/Strata-Model-Importer?style=social
 
-<!-- the model pack cited in the examples -->
+<!-- the model packs cited in the examples -->
 [sc117-pack]: https://huggingface.co/SC117/Qwen3.8-Flash-Next-GSQ-RCO-abliterated-GGUF
+[sc117-qwen4-pack]: https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF
