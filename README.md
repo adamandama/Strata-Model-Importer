@@ -57,6 +57,10 @@ Everything stays **100 % local** — no upload, no account, no network call, no 
    running models different ports).
 - 🛡️ **Ships clean** — no hardcoded personal paths anywhere; unzip and run.
 - 🪟 **Windows-first** — `.bat` launchers; on Linux/macOS the CLI emits `run-<tag>.sh`.
+- 🆕 **Strata >= 0.2.16 & Qwen4-35B-A3B ready** — supports both the new `terminal/` layout and legacy checkouts; auto-detects **Flash-Next (GGUF)**, **Qwen4-35B-A3B (GGUF, e.g. Unsloth / SC117)**, and **Qwen4-35B-A3B (`.strata`)**; includes a collapsible **Optional Tuning** panel (`fit_max_tokens`, `sampling`, and engine flags).
+
+> **⚠️ Recommendation for Qwen4-35B-A3B on Strata v0.2.28 (engine 0.1.74):**
+> We strongly recommend using **GGUF builds** (such as Unsloth / SC117 `UD-Q4_K_XL`) instead of Strata's three `.strata` builds (**Compact / Balanced / Ultra**) for now. On the current `strata-q4-lite` engine, the `.strata` builds may fail to cleanly offload experts to system RAM on Windows (causing VRAM exhaustion / WDDM shared GPU memory spill) and do not yet support image/vision input, whereas the GGUF path runs with full hybrid GPU + RAM offloading and working `mmproj` vision.
 
 #### MTP (draft layer) handling
 
@@ -277,7 +281,11 @@ No. The launcher talks to `serve/server.py` and opens your browser. Works with a
 - 🧠 **硬件参数继承**：沿用你原有 `strata-*.json` 中的显存分配、专家缓存、KV 量化等调优结果。
 - 🔁 **可重复执行**：已生成的 pack 会自动跳过（`--repack` 为命令行参数，可强制重建）；多模型互不干扰。
 - 🛡️ **无硬编码路径**：仓库内不含任何个人绝对路径，解压即用。
+- 🆕 **全面适配最新版 Strata（0.2.16+）与 Qwen4-35B-A3B**：同时兼容新版 `terminal/` 目录结构与旧版结构；自动识别 **Flash-Next (GGUF)**、**Qwen4-35B-A3B (GGUF)**、**Qwen4-35B-A3B (`.strata`)** 三种模式；内置折叠式**可选调优面板**（`fit_max_tokens`、`sampling` 及引擎参数）。
 - 🏷️ **自动 tag 清洗**：去掉分片后缀、厂商前缀与非法字符。例如
+
+> **⚠️ 关于 Qwen4-35B-A3B 的版本建议（Strata v0.2.28 / 引擎 0.1.74）：**
+> 现阶段**强烈建议优先使用 GGUF 版本**（例如基于 Unsloth / SC117 量化的 `UD-Q4_K_XL` 等），**暂不建议使用 Strata 官方的那三个 `.strata` 版本（Compact / Balanced / Ultra）**：在当前版本的 `strata-q4-lite` 引擎上，这三个 `.strata` 版本在 Windows 下可能无法正常将冷门专家卸载到系统内存（容易顶满显存、触发 WDDM 共享内存溢出或 OOM），且暂不支持视觉；而 GGUF 路径走 `strata.exe`（`q4_lite` 几何），可正常使用 GPU + 内存混合专家缓存并完整支持 `mmproj` 视觉识别。
   `Qwen3.8-Flash-Next-GSQ-RCO-abliterated-IQ3_S-00001-of-00002` → `abliterated-iq3_s`（厂商前缀列在 `importer.py` 顶部的
   `_TAG_VENDOR_PREFIXES`，可自行增删）。
 - 🙏 **示例模型包**：[SC117](https://huggingface.co/SC117) 的 [`Qwen3.8-Flash-Next-GSQ-RCO-abliterated-GGUF`][sc117-pack]

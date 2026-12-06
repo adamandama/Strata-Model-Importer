@@ -44,12 +44,19 @@ ENTRY_BG = "#334155"        # Slate entry background
 BORDER_COLOR = "#475569"
 
 
+def is_valid_strata_dir(path: Path) -> bool:
+    return path.is_dir() and (
+        (path / "tools" / "iq_pack.py").is_file()
+        or (path / "terminal" / "tools" / "iq_pack.py").is_file()
+    )
+
+
 def auto_detect_strata() -> str:
     # Look for generic Strata directory beside importer without hardcoded user names
     parent = ROOT.parent
     cands = [parent / "Strata", parent]
     for c in cands:
-        if c.is_dir() and (c / "tools" / "iq_pack.py").is_file():
+        if is_valid_strata_dir(c):
             return str(c.resolve())
     return ""
 
@@ -77,10 +84,30 @@ class StrataImporterApp:
         self.model_path_var = tk.StringVar(value="")
         self.mtp_file_var = tk.StringVar(value="")
         self.model_name_var = tk.StringVar()
+        self.mode_var = tk.StringVar(value="自动识别 (Auto)")
+        self.detected_mode_var = tk.StringVar(value="选择模型路径后自动识别格式 (.gguf / .strata)")
         self.context_var = tk.StringVar(value="131072 (128K 推荐)")
         self.port_var = tk.StringVar(value="8080")
         self.status_var = tk.StringVar(value="准备就绪，请选择 Strata 目录与模型路径后开始导入")
         self.is_running = False
+        self.model_path_var.trace_add("write", lambda *_: self._refresh_detected_mode())
+
+        # Optional tuning variables (default disabled; values match recommended tuning presets)
+        self.enable_tuning_var = tk.BooleanVar(value=False)
+        self.fit_max_tokens_var = tk.BooleanVar(value=True)
+        self.temp_var = tk.StringVar(value="1.0")
+        self.top_p_var = tk.StringVar(value="0.95")
+        self.top_k_var = tk.StringVar(value="20")
+        self.min_p_var = tk.StringVar(value="0.0")
+        self.presence_penalty_var = tk.StringVar(value="0.0")
+        self.repetition_penalty_var = tk.StringVar(value="1.0")
+        self.vram_reserve_var = tk.StringVar(value="700")
+        self.pcie_frac_var = tk.StringVar(value="0.20")
+        self.spec_min_p_var = tk.StringVar(value="0.50")
+        self.pool_workers_var = tk.StringVar(value="")
+        self.adapt_every_var = tk.StringVar(value="1")
+        self.adapt_swaps_var = tk.StringVar(value="160")
+        self.adapt_decay_var = tk.StringVar(value="0.97")
 
         self._build_ui()
 
@@ -100,7 +127,7 @@ class StrataImporterApp:
 
         sub_lbl = tk.Label(
             header_frame,
-            text="免命令下一键适配消融版 (Abliterated)、去限制版及第三方社区 GGUF 模型",
+            text="免命令行一键适配消融版 (Abliterated)、去限制版及第三方 GGUF / Qwen4 .strata 模型",
             font=("Microsoft YaHei UI", 10),
             bg=BG_COLOR,
             fg=TEXT_MUTED
@@ -116,7 +143,7 @@ class StrataImporterApp:
             card,
             row=0,
             label="Strata 项目主目录 (Strata Directory):",
-            tip="包含 engine/ 和 tools/ 文件夹的 Strata 目录",
+            tip="Strata 主目录或其 terminal/ 子目录（同时兼容 0.2.16+ 新版与旧版结构）",
             var=self.strata_dir_var,
             btn_text="浏览文件夹...",
             btn_cmd=self._browse_strata_dir
@@ -126,8 +153,8 @@ class StrataImporterApp:
         self._create_input_row(
             card,
             row=3,
-            label="新模型路径 (Model GGUF or Folder):",
-            tip="可选择模型文件夹，也可直接选择第 1 分卷 .gguf 文件",
+            label="新模型路径 (Model GGUF / .strata / Folder):",
+            tip="支持 Flash-Next GGUF 文件夹/分卷，或 Qwen4-35B-A3B .strata 文件夹/文件",
             var=self.model_path_var,
             btn_text="选择文件夹...",
             btn_cmd=self._browse_model_dir,
@@ -135,20 +162,41 @@ class StrataImporterApp:
             extra_btn_cmd=self._browse_model_file
         )
 
-        # 3. MTP File Selection (Grid rows: 6, 7, 8)
+        # 2.5 Model Mode Indicator & Selector (Grid row: 6)
+        mode_frame = tk.Frame(card, bg=CARD_BG)
+        mode_frame.grid(row=6, column=0, columnspan=3, sticky="we", pady=(4, 6))
+        tk.Label(mode_frame, text="适配模式:", font=("Microsoft YaHei UI", 9, "bold"), bg=CARD_BG, fg=TEXT_MAIN).pack(side="left")
+        mode_cb = ttk.Combobox(
+            mode_frame,
+            textvariable=self.mode_var,
+            values=["自动识别 (Auto)", "Flash-Next (GGUF)", "Qwen4-35B-A3B (GGUF)", "Qwen4-35B-A3B (.strata)"],
+            state="readonly",
+            width=24
+        )
+        mode_cb.pack(side="left", padx=(8, 12))
+        self.detected_lbl = tk.Label(
+            mode_frame,
+            textvariable=self.detected_mode_var,
+            font=("Microsoft YaHei UI", 9),
+            bg=CARD_BG,
+            fg="#38bdf8"
+        )
+        self.detected_lbl.pack(side="left")
+
+        # 3. MTP File Selection (Grid rows: 7, 8, 9)
         self._create_input_row(
             card,
-            row=6,
-            label="MTP 草稿层 GGUF 文件 (可选):",
-            tip="本地没有 mtp/rt 运行时，可在此提供 mtp-q2_0.gguf，工具将自动为你编译",
+            row=7,
+            label="MTP 草稿层文件 (可选):",
+            tip="GGUF 模式选 mtp-q2_0.gguf；Qwen4 .strata 模式同目录有 *MTP.strata 会自动绑定",
             var=self.mtp_file_var,
             btn_text="选择 MTP 文件...",
             btn_cmd=self._browse_mtp_file
         )
 
-        # 4. Model Custom Name Row (Grid row: 9)
+        # 4. Model Custom Name Row (Grid row: 10)
         name_frame = tk.Frame(card, bg=CARD_BG)
-        name_frame.grid(row=9, column=0, columnspan=3, sticky="we", pady=(10, 5))
+        name_frame.grid(row=10, column=0, columnspan=3, sticky="we", pady=(10, 5))
         name_frame.columnconfigure(1, weight=1)
 
         tk.Label(
@@ -180,9 +228,9 @@ class StrataImporterApp:
             fg=TEXT_MUTED
         ).grid(row=1, column=1, sticky="w", padx=(10, 0), pady=(2, 0))
 
-        # 5. Context & Port options in one row (Grid row: 10)
+        # 5. Context & Port options in one row (Grid row: 11)
         opts_frame = tk.Frame(card, bg=CARD_BG)
-        opts_frame.grid(row=10, column=0, columnspan=3, sticky="we", pady=(10, 0))
+        opts_frame.grid(row=11, column=0, columnspan=3, sticky="we", pady=(10, 0))
 
         tk.Label(opts_frame, text="上下文长度:", font=("Microsoft YaHei UI", 9, "bold"), bg=CARD_BG, fg=TEXT_MAIN).pack(side="left")
         ctx_cb = ttk.Combobox(
@@ -208,6 +256,84 @@ class StrataImporterApp:
             highlightbackground=BORDER_COLOR
         )
         port_entry.pack(side="left", padx=(8, 0))
+
+        # 6. Optional Tuning Toggle (Grid row: 12)
+        tune_toggle_frame = tk.Frame(card, bg=CARD_BG)
+        tune_toggle_frame.grid(row=12, column=0, columnspan=3, sticky="we", pady=(10, 0))
+
+        tune_cb = tk.Checkbutton(
+            tune_toggle_frame,
+            text="启用可选调优参数 (fit_max_tokens / sampling / 引擎性能参数)",
+            variable=self.enable_tuning_var,
+            command=self._toggle_tuning_panel,
+            font=("Microsoft YaHei UI", 9, "bold"),
+            bg=CARD_BG,
+            fg="#38bdf8",
+            selectcolor=ENTRY_BG,
+            activebackground=CARD_BG,
+            activeforeground="#38bdf8",
+            cursor="hand2"
+        )
+        tune_cb.pack(side="left")
+
+        # 7. Collapsible Optional Tuning Panel (Grid row: 12)
+        TUNE_BG = "#162033"
+        self.tuning_frame = tk.Frame(card, bg=TUNE_BG, padx=12, pady=10, highlightbackground=BORDER_COLOR, highlightthickness=1)
+
+        fit_cb = tk.Checkbutton(
+            self.tuning_frame,
+            text="fit_max_tokens (自动根据剩余上下文适配最大输出长度)",
+            variable=self.fit_max_tokens_var,
+            font=("Microsoft YaHei UI", 9, "bold"),
+            bg=TUNE_BG,
+            fg=TEXT_MAIN,
+            selectcolor=ENTRY_BG,
+            activebackground=TUNE_BG,
+            activeforeground=TEXT_MAIN,
+            cursor="hand2"
+        )
+        fit_cb.grid(row=0, column=0, columnspan=6, sticky="w", pady=(0, 6))
+
+        tk.Label(
+            self.tuning_frame,
+            text="采样参数 (sampling):",
+            font=("Microsoft YaHei UI", 9, "bold"),
+            bg=TUNE_BG,
+            fg=TEXT_MUTED
+        ).grid(row=1, column=0, columnspan=6, sticky="w", pady=(2, 2))
+
+        self._add_tuning_row(self.tuning_frame, TUNE_BG, row=2, items=[
+            ("temperature", self.temp_var),
+            ("top_p", self.top_p_var),
+            ("top_k", self.top_k_var),
+        ])
+        self._add_tuning_row(self.tuning_frame, TUNE_BG, row=3, items=[
+            ("min_p", self.min_p_var),
+            ("presence_pen", self.presence_penalty_var),
+            ("repeat_pen", self.repetition_penalty_var),
+        ])
+
+        tk.Label(
+            self.tuning_frame,
+            text="引擎调优参数 (留空则沿用原配置):",
+            font=("Microsoft YaHei UI", 9, "bold"),
+            bg=TUNE_BG,
+            fg=TEXT_MUTED
+        ).grid(row=4, column=0, columnspan=6, sticky="w", pady=(8, 2))
+
+        self._add_tuning_row(self.tuning_frame, TUNE_BG, row=5, items=[
+            ("vram-reserve", self.vram_reserve_var),
+            ("pcie-frac", self.pcie_frac_var),
+            ("spec-min-p", self.spec_min_p_var),
+        ])
+        self._add_tuning_row(self.tuning_frame, TUNE_BG, row=6, items=[
+            ("adapt-every", self.adapt_every_var),
+            ("adapt-swaps", self.adapt_swaps_var),
+            ("adapt-decay", self.adapt_decay_var),
+        ])
+        self._add_tuning_row(self.tuning_frame, TUNE_BG, row=7, items=[
+            ("pool-workers", self.pool_workers_var),
+        ])
 
         # Action Button Frame
         action_frame = tk.Frame(self.root, bg=BG_COLOR, pady=12)
@@ -260,6 +386,44 @@ class StrataImporterApp:
         scroll = ttk.Scrollbar(self.log_text, command=self.log_text.yview)
         scroll.pack(side="right", fill="y")
         self.log_text.configure(yscrollcommand=scroll.set)
+
+    def _add_tuning_row(self, parent, bg, row, items):
+        for idx, (lbl_text, var) in enumerate(items):
+            col = idx * 2
+            tk.Label(
+                parent,
+                text=f"{lbl_text}:",
+                font=("Microsoft YaHei UI", 8),
+                bg=bg,
+                fg=TEXT_MAIN
+            ).grid(row=row, column=col, sticky="e", padx=(8 if idx > 0 else 0, 4), pady=2)
+            entry = tk.Entry(
+                parent,
+                textvariable=var,
+                font=("Consolas", 9),
+                bg=ENTRY_BG,
+                fg=TEXT_MAIN,
+                insertbackground=TEXT_MAIN,
+                width=9,
+                relief="flat",
+                highlightthickness=1,
+                highlightbackground=BORDER_COLOR
+            )
+            entry.grid(row=row, column=col + 1, sticky="w", pady=2, ipady=1)
+
+    def _toggle_tuning_panel(self):
+        cur_w = self.root.winfo_width()
+        cur_h = self.root.winfo_height()
+        extra_h = int(215 * SCALE_FACTOR)
+        if self.enable_tuning_var.get():
+            self.tuning_frame.grid(row=13, column=0, columnspan=3, sticky="we", pady=(8, 2))
+            if cur_w > 1 and cur_h > 1:
+                self.root.geometry(f"{cur_w}x{cur_h + extra_h}")
+        else:
+            self.tuning_frame.grid_remove()
+            if cur_w > 1 and cur_h > 1:
+                new_h = max(int(720 * SCALE_FACTOR), cur_h - extra_h)
+                self.root.geometry(f"{cur_w}x{new_h}")
 
     def _create_input_row(self, parent, row, label, tip, var, btn_text, btn_cmd, extra_btn_text=None, extra_btn_cmd=None):
         tk.Label(
@@ -329,10 +493,32 @@ class StrataImporterApp:
         if d:
             self.model_path_var.set(str(Path(d).resolve()))
 
+    def _refresh_detected_mode(self):
+        raw = self.model_path_var.get().strip().strip('"').strip("'")
+        if not raw:
+            self.detected_mode_var.set("选择模型路径后自动识别格式 (.gguf / .strata)")
+            return
+        p = Path(raw)
+        if not p.exists():
+            self.detected_mode_var.set("路径不存在")
+            return
+        is_strata = False
+        if p.is_file():
+            is_strata = p.suffix.lower() == ".strata"
+        else:
+            is_strata = any(
+                not (f.name.lower().endswith("-mtp.strata") or f.name.lower().endswith("-vision.strata"))
+                for f in p.glob("*.strata")
+            )
+        if is_strata:
+            self.detected_mode_var.set("✔ 已识别: Qwen4-35B-A3B (.strata 原生容器)")
+        else:
+            self.detected_mode_var.set("✔ 已识别: Flash-Next / GGUF (native pack)")
+
     def _browse_model_file(self):
         f = filedialog.askopenfilename(
-            title="选择主模型 GGUF 文件 (00001-of-00002.gguf 或单文件)",
-            filetypes=[("GGUF Files", "*.gguf")],
+            title="选择主模型文件 (.gguf 或 .strata)",
+            filetypes=[("Model Files (*.gguf, *.strata)", "*.gguf;*.strata"), ("GGUF Files", "*.gguf"), ("Strata Files", "*.strata"), ("All Files", "*.*")],
             initialdir=self.model_path_var.get() or str(ROOT.parent)
         )
         if f:
@@ -340,8 +526,8 @@ class StrataImporterApp:
 
     def _browse_mtp_file(self):
         f = filedialog.askopenfilename(
-            title="选择 MTP 草稿层文件 (mtp-q2_0.gguf)",
-            filetypes=[("GGUF Files", "*.gguf")],
+            title="选择 MTP 草稿层文件 (mtp-q2_0.gguf 或 *MTP.strata)",
+            filetypes=[("MTP Files (*.gguf, *.strata)", "*.gguf;*.strata"), ("All Files", "*.*")],
             initialdir=self.model_path_var.get() or str(ROOT.parent)
         )
         if f:
@@ -358,8 +544,11 @@ class StrataImporterApp:
         strata_dir = Path(self.strata_dir_var.get().strip().strip('"').strip("'"))
         model_path = Path(self.model_path_var.get().strip().strip('"').strip("'"))
 
-        if not strata_dir.is_dir() or not (strata_dir / "tools" / "iq_pack.py").is_file():
-            messagebox.showerror("路径错误", f"所选 Strata 目录无效或缺少 tools/iq_pack.py：\n{strata_dir}")
+        if not is_valid_strata_dir(strata_dir):
+            messagebox.showerror(
+                "路径错误",
+                f"所选 Strata 目录无效（未找到 tools/iq_pack.py 或 terminal/tools/iq_pack.py）：\n{strata_dir}"
+            )
             return
 
         if not model_path.exists():
@@ -395,12 +584,24 @@ class StrataImporterApp:
             self.log(f"-> 模型路径: {model_path}")
             self.log(f"-> 目标上下文: {ctx} tokens, 端口: {port}")
 
+            # Map UI mode selector to CLI --mode
+            mode_label = self.mode_var.get()
+            if ".strata" in mode_label:
+                cli_mode = "qwen4_strata"
+            elif "Qwen4-35B-A3B (GGUF)" in mode_label:
+                cli_mode = "qwen4_gguf"
+            elif "GGUF" in mode_label:
+                cli_mode = "gguf"
+            else:
+                cli_mode = "auto"
+
             # Run importer.py via subprocess to capture live output
             cmd = [
                 sys.executable,
                 str(ROOT / "importer.py"),
                 "--strata-dir", str(strata_dir),
                 "--model-path", str(model_path),
+                "--mode", cli_mode,
                 "--context", str(ctx),
                 "--port", str(port)
             ]
@@ -409,6 +610,27 @@ class StrataImporterApp:
             mtp_custom = self.mtp_file_var.get().strip().strip('"').strip("'")
             if mtp_custom:
                 cmd.extend(["--mtp-file", mtp_custom])
+
+            if self.enable_tuning_var.get():
+                cmd.append("--fit-max-tokens" if self.fit_max_tokens_var.get() else "--no-fit-max-tokens")
+                for flag, var in (
+                    ("--temperature", self.temp_var),
+                    ("--top-p", self.top_p_var),
+                    ("--top-k", self.top_k_var),
+                    ("--min-p", self.min_p_var),
+                    ("--presence-penalty", self.presence_penalty_var),
+                    ("--repetition-penalty", self.repetition_penalty_var),
+                    ("--vram-reserve-mib", self.vram_reserve_var),
+                    ("--pcie-frac", self.pcie_frac_var),
+                    ("--spec-min-p", self.spec_min_p_var),
+                    ("--pool-workers", self.pool_workers_var),
+                    ("--adapt-every", self.adapt_every_var),
+                    ("--adapt-swaps", self.adapt_swaps_var),
+                    ("--adapt-decay", self.adapt_decay_var),
+                ):
+                    val = var.get().strip()
+                    if val:
+                        cmd.extend([flag, val])
 
             proc = subprocess.Popen(
                 cmd,
