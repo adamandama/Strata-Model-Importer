@@ -46,18 +46,17 @@ Everything stays **100 % local** — no upload, no account, no network call, no 
 
 ### Features
 
-- 🖥️ **Pure GUI, zero CLI** — native folder and file pickers, one button. Nothing to type.
-- 🔍 **Crisp on high-DPI screens** — Per-Monitor DPI awareness (V2 → 8.1 → legacy fallback), so fonts are sharp, not blurry.
+- 🖥️ **Modern Dark Sidebar GUI (`gui.py`)** — 3 dedicated views (**Model Import**, **Advanced Tuning**, **Run Logs**), native OS folder/file pickers, smooth mouse-wheel scrolling, rounded buttons & toggle switches, and a persistent bottom action bar.
+- 🌐 **One-click Bilingual UI (中文 / English)** — switch between Simplified Chinese and English anytime from the top-left sidebar button without losing your selected paths or logs.
+- 🔍 **Razor-sharp on 4K / High-DPI screens** — proper 64-bit Windows Per-Monitor DPI Awareness V2 (`-4`) + native dark titlebar (`DwmSetWindowAttribute`), so text and widgets render natively sharp at 100%–200%+ scaling.
+- 🔎 **Live Auto-Inspection** — validates your Strata directory (`0.2.16+ terminal/` or legacy), reads GGUF metadata to distinguish **Qwen4-35B-A3B (GGUF)** vs **Flash-Next (GGUF)** vs **`.strata`**, detects shard counts & `mmproj` vision files, and auto-detects existing **DFlash2**, **MTP (`mtp/rt`)**, or raw `mtp*.gguf` draft files.
 - 📦 **Isolated native packs** — every model gets its own `<data-dir>/packs/<tag>/` (`index.txt`, `native_experts.txt`, `dense.bin` and a `tokenizer/` dir, all written by Strata's own `tools/iq_pack.py`). The official pack is never touched.
 - 🧩 **Shard-aware inspection** — understands `-00001-of-00002` splits, auto-attaches shard 2 as `--ple-gguf`, ignores `mmproj*.gguf`, `*refusal-direction*` and `controlvector` files.
-- ⚡ **Adaptive speculative decoding (MTP)** — see the table below.
-- 🧠 **Hardware presets inherited** — reuses the engine flags from an existing `strata-*.json`, so your VRAM split, expert cache and KV settings survive the swap.
-- 🔁 **Idempotent** — re-running skips repacking unless you pass `--repack` (a CLI flag; the GUI always reuses a
-   complete pack). Import as many models as you like; each gets its own pack, config and launcher (give concurrently
-   running models different ports).
+- ⚡ **Adaptive speculative decoding (MTP / DFlash2)** — see the table below.
+- 🧠 **Hardware presets inherited + Optional Tuning** — reuses the engine flags from an existing `strata-*.json` by default, or toggle **Advanced Tuning** on to override `fit_max_tokens`, `sampling`, and engine parameters.
+- 🔁 **Idempotent** — re-running skips repacking unless you toggle **Force Rebuild Pack (`--repack`)** in the UI or CLI. Import as many models as you like; each gets its own pack, config and launcher (give concurrently running models different ports).
 - 🛡️ **Ships clean** — no hardcoded personal paths anywhere; unzip and run.
 - 🪟 **Windows-first** — `.bat` launchers; on Linux/macOS the CLI emits `run-<tag>.sh`.
-- 🆕 **Strata >= 0.2.16 & Qwen4-35B-A3B ready** — supports both the new `terminal/` layout and legacy checkouts; auto-detects **Flash-Next (GGUF)**, **Qwen4-35B-A3B (GGUF, e.g. Unsloth / SC117)**, and **Qwen4-35B-A3B (`.strata`)**; includes a collapsible **Optional Tuning** panel (`fit_max_tokens`, `sampling`, and engine flags).
 
 > **⚠️ Recommendation for Qwen4-35B-A3B on Strata v0.2.28 (engine 0.1.74):**
 > We strongly recommend using **GGUF builds** (such as [SC117/Qwen4-35B-A3B-abliterated-UD-GGUF][sc117-qwen4-pack] `UD-Q4_K_XL`) instead of Strata's three `.strata` builds (**Compact / Balanced / Ultra**) for now. On the current `strata-q4-lite` engine, the `.strata` builds may fail to cleanly offload experts to system RAM on Windows (causing VRAM exhaustion / WDDM shared GPU memory spill) and do not yet support image/vision input, whereas the GGUF path runs with full hybrid GPU + RAM offloading and working `mmproj` vision.
@@ -84,21 +83,30 @@ Everything stays **100 % local** — no upload, no account, no network call, no 
 | Model | one GGUF, or a folder of GGUF shards |
 | Extra packages | **none** — standard library only |
 
-### 🚀 Quick start
+### 🚀 Quick start (Step-by-step)
 
-1. Grab the latest zip from [**Releases**][rel-url] (or `git clone`) and extract it. Put this folder **next to** your
-   Strata checkout (e.g. `...\Strata\` and `...\Strata-Model-Importer\`) — or anywhere you like, the paths are all picked in the UI.
-2. Double-click **`START-IMPORTER.bat`** — or `双击启动图形界面导入器.bat`, they are the same thing with a friendlier name.
-3. Fill in three boxes and press **⚡ Start import / 开始一键导入**:
+1. **Download & extract**: Grab the latest zip from [**Releases**][rel-url] (or `git clone`) and extract it anywhere (putting it next to your `Strata\` folder lets it auto-find Strata's `.venv`).
+2. **Open the GUI**: Double-click **`START-IMPORTER.bat`** (or `双击启动图形界面导入器.bat`).
+   - Need English? Click **`🌐 English`** at the top-left of the sidebar to switch the entire interface instantly.
+3. **Step 1 — Select Paths** (in the **Model Import** tab):
 
-| Field | What to pick |
-| --- | --- |
-| **Strata directory** | the folder containing `engine\` and `tools\` |
-| **Model path** | the model folder, or shard 1 (`...-00001-of-00002.gguf`) |
-| **MTP GGUF** *(optional)* | `mtp-q2_0.gguf`, only needed if you have no pre-built `mtp/rt` |
+| Field | What to pick | Live feedback |
+| --- | --- | --- |
+| **Strata Project Directory** | Your Strata folder containing `tools\` or `terminal\tools\` | Turns green (`✔ Valid Strata`) and shows the detected data dir |
+| **Model Path** | Model folder, shard 1 (`...-00001-of-00002.gguf`), or `.strata` file | Reads GGUF metadata and shows exact model type, shard count & `mmproj` vision status |
+| **MTP Draft File** *(optional)* | Leave blank in most cases | Auto-detects `Strata-data/dflash2`, `Strata-data/mtp/rt`, or sibling `mtp*.gguf` / `*MTP*.strata` |
 
-4. Done. The GUI asks whether to launch right now, and leaves you a permanent **`run-<model>.bat`** in your Strata
-   folder (plus a convenience copy next to `importer.py`) — double-click it any time to start the model and open the web UI.
+4. **Step 2 — Runtime Options**:
+   - **Adapter Mode**: Leave on **Auto Detect** (or manually select `Flash-Next (GGUF)`, `Qwen4-35B-A3B (GGUF · Rec.)`, or `Qwen4-35B-A3B (.strata)`).
+   - **Custom Model Name**: Optional — leave blank to auto-generate a clean tag from the filename.
+   - **Context Length & Port**: Pick `131072 (128K)` or `262144 (256K)` and set a unique port (default `8080`) if you run multiple models.
+   - **Force Rebuild Pack (`--repack`)**: Off by default (reuses existing packs); toggle on only if you want to repack from scratch.
+5. **Step 3 — Advanced Tuning *(optional)***:
+   - Click **Advanced Tuning** in the left sidebar (or **Advanced Tuning →** at the bottom of the card).
+   - Toggle **Enable Tuning Overrides** on if you want to customize `fit_max_tokens`, `sampling` (`temperature`, `top_p`, `top_k`, `min_p`, penalties), or engine flags (`vram-reserve`, `pcie-frac`, `spec-min-p`, `adapt-*`, `pool-workers`). Leave it off to inherit your existing Strata hardware config verbatim.
+6. **Step 4 — Import & Launch**:
+   - Click **`⚡ Import & Adapt Model`** in the bottom-right footer. The UI automatically switches to **Run Logs** so you can watch live color-coded progress.
+   - When finished, click **`🚀 Launch Model`** (or accept the pop-up prompt) to start serving immediately. A permanent **`run-<model>.bat`** is saved in both your Strata folder and the importer folder for one-click launches later.
 
 ```
 ┌────────────────────────────────────────────────────────────┐
@@ -267,25 +275,38 @@ No. The launcher talks to `serve/server.py` and opens your browser. Works with a
 
 **全程本地运行，不联网、不上传、零第三方依赖（仅 Python 标准库）。**
 
-### 使用步骤
+### 详细使用步骤
 
-1. 从 [**Releases**][rel-url] 下载最新 zip 并解压（或直接 `git clone`），双击 **`双击启动图形界面导入器.bat`**（或 `START-IMPORTER.bat`）。
-2. 依次点击【浏览文件夹】选择 **Strata 主目录**（含 `engine\` 与 `tools\`）、**模型文件夹或第 1 分卷 GGUF**，
-   可选提供 `mtp-q2_0.gguf`。
-3. 选择上下文长度与端口，点击 **【⚡ 开始一键导入与适配】**。
-4. 完成后询问是否立即启动；同时在 Strata 目录生成 **`run-<模型名>.bat`**（导入器目录下也会保留一份同名副本），以后双击即可启动并自动打开浏览器。
+1. **下载并打开**：从 [**Releases**][rel-url] 下载最新 zip 并解压（或直接 `git clone`），双击 **`双击启动图形界面导入器.bat`**（或 `START-IMPORTER.bat`）。
+   - 如需切换英文界面，点击左侧导航栏顶部的 **`🌐 English`** 即可实时切换，不丢失已填路径与日志。
+2. **第 1 步：选择路径**（在「◆ 模型导入」页面）：
+   - **Strata 项目主目录**：点击「浏览目录」，选择你的 Strata 文件夹（同时兼容 `0.2.16+` 的 `terminal/` 目录结构与旧版结构）。选对后下方变绿提示 `✔ 已识别 Strata` 与数据目录。
+   - **模型路径**：点击「选择文件夹」或「选择文件」，指向模型文件夹、第 1 分卷 `.gguf` 或 `.strata` 文件。工具会**读取真实 GGUF 元数据**，自动显示识别结果、分卷数量及是否包含视觉 `mmproj`。
+   - **MTP 草稿层文件（可选）**：**通常留空即可**。工具会自动检测 `Strata-data/dflash2`、`Strata-data/mtp/rt` 或同目录下的 `mtp*.gguf` / `*MTP*.strata`，并在左侧「环境与检测状态」实时反馈；仅在未检测到且你手头另有草稿文件时才需手动选择。
+3. **第 2 步：运行配置**：
+   - **适配模式**：保持默认 **`自动识别 (Auto)`** 即可（也可手动指定 `Flash-Next (GGUF)`、`Qwen4-35B-A3B (GGUF · 推荐)` 或 `Qwen4-35B-A3B (.strata)`）。
+   - **自定义模型名称**：留空自动清洗生成简短 tag，也可自定义。
+   - **上下文长度 & 端口**：按显存与内存选择 `32K / 64K / 128K / 256K`；如果同时运行多个模型，请给不同模型分配不同端口（默认 `8080`）。
+   - **强制重建 Pack (`--repack`)**：默认关闭（复用已打包好的 Pack），仅在需要重新打包时开启。
+4. **第 3 步：高级调优（可选）**：
+   - 点击左侧导航栏的 **「◈ 高级调优」**（或卡片右下角的「配置高级调优 →」）。
+   - 默认关闭，完全沿用原有硬件配置；如需自定义 `fit_max_tokens`、`sampling` 采样参数或 `vram-reserve` / `pcie-frac` / `spec-min-p` 等引擎参数，打开顶部 **「启用高级调优参数覆盖」** 开关即可（随时可点右上角「恢复推荐默认值」）。
+5. **第 4 步：一键导入与启动**：
+   - 点击窗口右下角常驻按钮 **「⚡ 开始一键导入与适配」**，界面会自动切到 **「▣ 运行日志」** 页面实时彩色展示打包进度（支持一键复制/清空日志）。
+   - 完成后弹窗询问是否立即启动，右下角也会出现绿色的 **「🚀 启动模型」** 按钮；同时会在 Strata 目录与导入器目录各生成一份永久的 **`run-<模型名>.bat`**，以后双击即可直接启动并打开浏览器。
 
 ### 核心特性速览
 
-- 🖥️ **纯 GUI**：原生文件选择对话框，零命令行、零手输路径。
-- 🔍 **高分屏无损清晰**：Windows Per-Monitor DPI V2 感知，字体不再发虚。
+- 🖥️ **全新深色侧边栏 GUI**：分为 **「模型导入 / 高级调优 / 运行日志」** 三大独立视图，配圆角按钮、现代开关、鼠标滚轮滚动与底部常驻操作栏，界面清爽不拥挤。
+- 🌐 **中 / 英双语实时切换**：侧边栏一键切换简体中文 / English，无需重启，完整保留已选路径与日志。
+- 🔍 **4K 高分屏原生锐利**：正确启用 64 位 Windows Per-Monitor DPI V2（`-4`）与原生深色标题栏，100%–200%+ 缩放下字体清晰不发虚。
+- 🔎 **全路径实时检测**：自动校验 Strata 目录结构、读取 GGUF 元数据精准识别模型与 `mmproj` 视觉文件，并自动检测 **DFlash2**、**`mtp/rt`** 与待编译草稿文件。
 - 📦 **Pack 隔离**：为新模型单独生成 `index.txt`、`native_experts.txt`、`dense.bin` 与 Tokenizer，绝不动官方原版。
 - 🧩 **智能识别**：自动跳过 `mmproj`、`refusal-direction`、`controlvector` 等非模型文件；自动识别 `00001-of-00002` 分卷并把第 2 分卷挂为 `--ple-gguf`。
-- ⚡ **MTP 投机解码自适应**：已有 `mtp/rt` 直接复用；只有 `mtp-q2_0.gguf` 时自动编译；两者都没有时自动剥离 MTP 参数，**安全降级不闪退**。
-- 🧠 **硬件参数继承**：沿用你原有 `strata-*.json` 中的显存分配、专家缓存、KV 量化等调优结果。
-- 🔁 **可重复执行**：已生成的 pack 会自动跳过（`--repack` 为命令行参数，可强制重建）；多模型互不干扰。
+- ⚡ **MTP / DFlash2 投机解码自适应**：已有 `dflash2` 或 `mtp/rt` 直接复用；只有 `mtp-q2_0.gguf` 时自动编译；两者都没有时自动剥离 MTP 参数，**安全降级不闪退**。
+- 🧠 **硬件参数继承 + 独立高级调优页**：默认沿用原有 `strata-*.json` 硬件调优，也可按需覆盖 `fit_max_tokens`、`sampling` 及引擎参数。
+- 🔁 **可重复执行**：已生成的 pack 自动跳过，界面内可直接切换「强制重建 Pack (`--repack`)」；多模型互不干扰。
 - 🛡️ **无硬编码路径**：仓库内不含任何个人绝对路径，解压即用。
-- 🆕 **全面适配最新版 Strata（0.2.16+）与 Qwen4-35B-A3B**：同时兼容新版 `terminal/` 目录结构与旧版结构；自动识别 **Flash-Next (GGUF)**、**Qwen4-35B-A3B (GGUF)**、**Qwen4-35B-A3B (`.strata`)** 三种模式；内置折叠式**可选调优面板**（`fit_max_tokens`、`sampling` 及引擎参数）。
 - 🏷️ **自动 tag 清洗**：去掉分片后缀、厂商前缀与非法字符。例如 `Qwen3.8-Flash-Next-GSQ-RCO-abliterated-IQ3_S-00001-of-00002` → `abliterated-iq3_s`（厂商前缀列在 `importer.py` 顶部的 `_TAG_VENDOR_PREFIXES`，可自行增删）。
 - 🙏 **示例模型包**：
   - [SC117](https://huggingface.co/SC117) 的 [`Qwen3.8-Flash-Next-GSQ-RCO-abliterated-GGUF`][sc117-pack]（125B，Apache-2.0）
