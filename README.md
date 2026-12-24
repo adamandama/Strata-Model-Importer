@@ -35,7 +35,7 @@
 > - **Verified Hardware / 实机测试参考**（RTX 5090 D 24 GB + 96 GB RAM，Windows 11）：
 >   - `Qwen4-35B-A3B`（`UD-Q4_K_XL` GGUF，262K 上下文）：约 **170 tok/s**
 >   - `Qwen3.8-Flash-Next 125B`（`IQ3_S` GGUF，262K 上下文）：约 **120 tok/s**
->   - `NemoChonk-Nano-95B-A7B-Heretic`（`MXFP4_MOE` 2 分卷 GGUF + `mmproj-BF16`，128K 上下文）：已在本地编译 `strata-nemochonk 0.1.93`（`sm_120a`）实测通过（约 30 秒加载，文本 + 视觉 + 思考链均正常）
+>   - `NemoChonk-Nano-95B-A7B-Heretic`（`MXFP4_MOE` 2 分卷 GGUF + `mmproj-BF16`，262K 上下文）：约 **82 tok/s**（本地编译 `strata-nemochonk 0.1.93` `sm_120a`，文本 + 视觉 + 思考链全通）
 
 ---
 
@@ -78,6 +78,7 @@ Everything stays **100 % local** — no upload, no account, no network call, no 
 > **Measured reference (RTX 5090 D 24 GB + 96 GB RAM, 262K context):**
 > - **Qwen4-35B-A3B `UD-Q4_K_XL` (GGUF):** ~**170 tok/s**
 > - **Qwen3.8-Flash-Next 125B `IQ3_S` (GGUF):** ~**120 tok/s**
+> - **NemoChonk-Nano-95B-A7B-Heretic `MXFP4_MOE` (GGUF + `mmproj-BF16`):** ~**82 tok/s**
 
 #### MTP (draft layer) handling
 
@@ -334,6 +335,7 @@ No. The launcher talks to `serve/server.py` and opens your browser. Works with a
 > **实测速度参考（RTX 5090 D 24GB + 96GB 内存，262K 上下文）：**
 > - **Qwen4-35B-A3B `UD-Q4_K_XL`（GGUF）：约 170 token/s**
 > - **Qwen3.8-Flash-Next 125B `IQ3_S`（GGUF）：约 120 token/s**
+> - **NemoChonk-Nano-95B-A7B-Heretic `MXFP4_MOE`（GGUF + `mmproj-BF16`）：约 82 token/s**
 
 ### 命令行模式
 
