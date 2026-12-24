@@ -49,7 +49,8 @@ Everything stays **100 % local** — no upload, no account, no network call, no 
 - 🖥️ **Modern Dark Sidebar GUI (`gui.py`)** — 3 dedicated views (**Model Import**, **Advanced Tuning**, **Run Logs**), native OS folder/file pickers, smooth mouse-wheel scrolling, rounded buttons & toggle switches, and a persistent bottom action bar.
 - 🌐 **One-click Bilingual UI (中文 / English)** — switch between Simplified Chinese and English anytime from the top-left sidebar button without losing your selected paths or logs.
 - 🔍 **Razor-sharp on 4K / High-DPI screens** — proper 64-bit Windows Per-Monitor DPI Awareness V2 (`-4`) + native dark titlebar (`DwmSetWindowAttribute`), so text and widgets render natively sharp at 100%–200%+ scaling.
-- 🔎 **Live Auto-Inspection** — validates your Strata directory (`0.2.16+ terminal/` or legacy), reads GGUF metadata to distinguish **Qwen4-35B-A3B (GGUF)** vs **Flash-Next (GGUF)** vs **`.strata`**, detects shard counts & `mmproj` vision files, and auto-detects existing **DFlash2**, **MTP (`mtp/rt`)**, or raw `mtp*.gguf` draft files.
+- 🔎 **Live Auto-Inspection** — validates your Strata directory (`0.2.16+ terminal/` or legacy), reads GGUF metadata to distinguish **Qwen4-35B-A3B (GGUF)**, **Mistral 5 NemoChonk (Direct GGUF)**, **Flash-Next (GGUF)**, and **`.strata`**, detects shard counts & `mmproj` vision files, and auto-detects existing **DFlash2**, **MTP (`mtp/rt`)**, or raw `mtp*.gguf` draft files.
+- 🧩 **Mistral 5 NemoChonk Direct GGUF (`nemochonk_gguf`)** — supports community / abliterated / Heretic `MXFP4_MOE` & K-quant NemoChonk GGUFs directly on Strata v0.2.41+ (auto-attaches `mmproj` vision, prepares Tekken v15 tokenizer, and automatically builds the GGUF-capable `strata-nemochonk` engine locally for your NVIDIA GPU SM arch if not already installed).
 - 📦 **Isolated native packs** — every model gets its own `<data-dir>/packs/<tag>/` (`index.txt`, `native_experts.txt`, `dense.bin` and a `tokenizer/` dir, all written by Strata's own `tools/iq_pack.py`). The official pack is never touched.
 - 🧩 **Shard-aware inspection** — understands `-00001-of-00002` splits, auto-attaches shard 2 as `--ple-gguf`, ignores `mmproj*.gguf`, `*refusal-direction*` and `controlvector` files.
 - ⚡ **Adaptive speculative decoding (MTP / DFlash2)** — see the table below.
@@ -300,7 +301,8 @@ No. The launcher talks to `serve/server.py` and opens your browser. Works with a
 - 🖥️ **全新深色侧边栏 GUI**：分为 **「模型导入 / 高级调优 / 运行日志」** 三大独立视图，配圆角按钮、现代开关、鼠标滚轮滚动与底部常驻操作栏，界面清爽不拥挤。
 - 🌐 **中 / 英双语实时切换**：侧边栏一键切换简体中文 / English，无需重启，完整保留已选路径与日志。
 - 🔍 **4K 高分屏原生锐利**：正确启用 64 位 Windows Per-Monitor DPI V2（`-4`）与原生深色标题栏，100%–200%+ 缩放下字体清晰不发虚。
-- 🔎 **全路径实时检测**：自动校验 Strata 目录结构、读取 GGUF 元数据精准识别模型与 `mmproj` 视觉文件，并自动检测 **DFlash2**、**`mtp/rt`** 与待编译草稿文件。
+- 🔎 **全路径实时检测**：自动校验 Strata 目录结构、读取 GGUF 元数据精准识别 **Qwen4-35B-A3B (GGUF)**、**Mistral 5 NemoChonk (GGUF 直读)**、**Flash-Next (GGUF)** 与 `mmproj` 视觉文件，并自动检测 **DFlash2**、**`mtp/rt`** 与待编译草稿文件。
+- 🧩 **Mistral 5 NemoChonk GGUF 直读支持（Strata v0.2.41+）**：一键适配社区 / Heretic 消融版 `MXFP4_MOE` 等 NemoChonk GGUF（自动挂载 `mmproj` 视觉、自动转换 Tekken v15 分词器；若本地缺少支持直读 GGUF 的 `strata-nemochonk` 引擎，检测到 VS 2022 C++ 编译工具后可按显卡算力自动安装 CUDA 13.0 编译器并本地编译）。
 - 📦 **Pack 隔离**：为新模型单独生成 `index.txt`、`native_experts.txt`、`dense.bin` 与 Tokenizer，绝不动官方原版。
 - 🧩 **智能识别**：自动跳过 `mmproj`、`refusal-direction`、`controlvector` 等非模型文件；自动识别 `00001-of-00002` 分卷并把第 2 分卷挂为 `--ple-gguf`。
 - ⚡ **MTP / DFlash2 投机解码自适应**：已有 `dflash2` 或 `mtp/rt` 直接复用；只有 `mtp-q2_0.gguf` 时自动编译；两者都没有时自动剥离 MTP 参数，**安全降级不闪退**。

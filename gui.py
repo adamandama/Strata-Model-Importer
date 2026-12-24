@@ -107,6 +107,77 @@ MONO_FONT = "Consolas" if sys.platform == "win32" else "Monospace"
 GITHUB_PROFILE_URL = "https://github.com/adamandama"
 GITHUB_REPO_URL = "https://github.com/adamandama/Strata-Model-Importer"
 
+# Official Model-Card Sampling & Engine Presets (user can apply and freely customize any field)
+MODEL_PRESETS = {
+    "flash_thinking": {
+        "zh": "Qwen3.8-Flash-Next (思考模式 · 官方推荐)",
+        "en": "Qwen3.8-Flash-Next (Thinking · Official)",
+        "note_zh": "官方模型卡推荐：temperature=1.0, top_p=0.95, top_k=20；适合深度推理与长上下文。",
+        "note_en": "Model-card contract: temperature=1.0, top_p=0.95, top_k=20 for reasoning & long context.",
+        "fit_max_tokens": True,
+        "temp": "1.0", "top_p": "0.95", "top_k": "20", "min_p": "0.0",
+        "pres": "0.0", "rep": "1.0",
+        "vram": "700", "pcie": "0.20", "spec": "0.50",
+        "a_every": "1", "a_swaps": "160", "a_decay": "0.97", "pool": "",
+    },
+    "flash_instruct": {
+        "zh": "Qwen3.8-Flash-Next (非思考 / 对话模式)",
+        "en": "Qwen3.8-Flash-Next (Instruct / Non-Thinking)",
+        "note_zh": "非思考对话推荐：temperature=0.7, top_p=0.8, top_k=20, presence_penalty=1.5 减少重复。",
+        "note_en": "Non-thinking chat: temperature=0.7, top_p=0.8, top_k=20, presence_penalty=1.5.",
+        "fit_max_tokens": True,
+        "temp": "0.7", "top_p": "0.8", "top_k": "20", "min_p": "0.0",
+        "pres": "1.5", "rep": "1.0",
+        "vram": "700", "pcie": "0.20", "spec": "0.50",
+        "a_every": "1", "a_swaps": "160", "a_decay": "0.97", "pool": "",
+    },
+    "qwen4_thinking": {
+        "zh": "Qwen4-35B-A3B (思考模式 · 官方推荐)",
+        "en": "Qwen4-35B-A3B (Thinking · Official)",
+        "note_zh": "官方推荐：temperature=1.0, top_p=0.95, top_k=20；预留 1.5 GB 显存避免 Windows OOM。",
+        "note_en": "Model-card thinking: temperature=1.0, top_p=0.95, top_k=20; reserves 1.5 GB VRAM headroom.",
+        "fit_max_tokens": True,
+        "temp": "1.0", "top_p": "0.95", "top_k": "20", "min_p": "0.0",
+        "pres": "0.0", "rep": "1.0",
+        "vram": "1536", "pcie": "0.20", "spec": "0.50",
+        "a_every": "1", "a_swaps": "160", "a_decay": "0.97", "pool": "",
+    },
+    "qwen4_instruct": {
+        "zh": "Qwen4-35B-A3B (非思考 / 对话模式)",
+        "en": "Qwen4-35B-A3B (Instruct / Non-Thinking)",
+        "note_zh": "非思考对话推荐：temperature=0.7, top_p=0.8, top_k=20, presence_penalty=1.5。",
+        "note_en": "Non-thinking chat: temperature=0.7, top_p=0.8, top_k=20, presence_penalty=1.5.",
+        "fit_max_tokens": True,
+        "temp": "0.7", "top_p": "0.8", "top_k": "20", "min_p": "0.0",
+        "pres": "1.5", "rep": "1.0",
+        "vram": "1536", "pcie": "0.20", "spec": "0.50",
+        "a_every": "1", "a_swaps": "160", "a_decay": "0.97", "pool": "",
+    },
+    "nemochonk": {
+        "zh": "Mistral 5 NemoChonk-Nano-95B (官方推荐)",
+        "en": "Mistral 5 NemoChonk-Nano-95B (Official)",
+        "note_zh": "官方模型卡推荐：temperature=1.0, top_p=1.0, min_p=0.005（repetition_penalty 保持 1.0 避免破坏思考标签）。",
+        "note_en": "Model-card contract: temperature=1.0, top_p=1.0, min_p=0.005 (keep repetition_penalty=1.0).",
+        "fit_max_tokens": True,
+        "temp": "1.0", "top_p": "1.0", "top_k": "0", "min_p": "0.005",
+        "pres": "0.0", "rep": "1.0",
+        "vram": "1536", "pcie": "", "spec": "",
+        "a_every": "", "a_swaps": "", "a_decay": "", "pool": "",
+    },
+    "coding": {
+        "zh": "精确编程 / 代码生成 (低随机通用预设)",
+        "en": "Precise Coding (Low-Randomness General)",
+        "note_zh": "代码与工具调用推荐：temperature=0.6, top_p=0.95, top_k=20，输出更稳定精确。",
+        "note_en": "Code & tool-calling preset: temperature=0.6, top_p=0.95, top_k=20 for deterministic output.",
+        "fit_max_tokens": True,
+        "temp": "0.6", "top_p": "0.95", "top_k": "20", "min_p": "0.0",
+        "pres": "0.0", "rep": "1.0",
+        "vram": "1024", "pcie": "0.20", "spec": "0.50",
+        "a_every": "1", "a_swaps": "160", "a_decay": "0.97", "pool": "",
+    },
+}
+PRESET_KEYS = list(MODEL_PRESETS.keys())
+
 # Comfortable readable typography scale
 F_PAGE_TITLE = (UI_FONT, 16, "bold")
 F_CARD_TITLE = (UI_FONT, 11, "bold")
@@ -168,7 +239,9 @@ STRINGS = {
         "btn_goto_tuning": "配置高级调优 →",
         "tuning_title": "高级调优参数",
         "tuning_sub": "仅在开启下方总开关时写入 strata-<tag>.json；关闭时完全沿用原硬件配置",
-        "btn_reset_defaults": "恢复推荐默认值",
+        "btn_reset_defaults": "恢复当前模型推荐值",
+        "card_preset": "模型推荐参数预设 (Model Settings)",
+        "lbl_preset_pick": "选择预设模板（选完后下方所有参数仍可自由修改）",
         "card_switches": "开关设置",
         "sw_enable_title": "启用高级调优参数覆盖",
         "sw_enable_desc": "开启后将按下方参数写入 fit_max_tokens、sampling 与引擎性能项",
@@ -212,6 +285,7 @@ STRINGS = {
         "tip_model_none": "✖ 该文件夹内未找到有效的 .gguf 或 .strata 主模型文件",
         "tip_model_strata": "✔ 已识别: Qwen4-35B-A3B (.strata) · {name}",
         "tip_model_qwen4_gguf": "✔ 已识别: Qwen4-35B-A3B (GGUF · 推荐){shards}{vision}",
+        "tip_model_nemochonk": "✔ 已识别: Mistral 5 NemoChonk (GGUF 直读){shards}{vision}",
         "tip_model_flash": "✔ 已识别: Flash-Next / 标准 GGUF{shards}{vision}",
         "note_shards": " ({n} 个分卷)",
         "note_vision": " · 含视觉 mmproj",
@@ -242,6 +316,7 @@ STRINGS = {
             "Flash-Next (GGUF)",
             "Qwen4-35B-A3B (GGUF · 推荐)",
             "Qwen4-35B-A3B (.strata)",
+            "Mistral 5 NemoChonk (GGUF)",
         ],
         "contexts": [
             "32768 (32K)",
@@ -297,7 +372,9 @@ STRINGS = {
         "btn_goto_tuning": "Advanced Tuning →",
         "tuning_title": "Advanced Tuning",
         "tuning_sub": "Written to strata-<tag>.json only when enabled below; otherwise inherits existing hardware config",
-        "btn_reset_defaults": "Reset Defaults",
+        "btn_reset_defaults": "Reset to Model Defaults",
+        "card_preset": "Recommended Model Presets (Model Settings)",
+        "lbl_preset_pick": "Pick a preset template (all fields below remain freely editable)",
         "card_switches": "Master Switches",
         "sw_enable_title": "Enable Tuning Overrides",
         "sw_enable_desc": "Apply fit_max_tokens, sampling, and engine performance overrides during import",
@@ -341,6 +418,7 @@ STRINGS = {
         "tip_model_none": "✖ No valid .gguf or .strata model found in this folder",
         "tip_model_strata": "✔ Detected: Qwen4-35B-A3B (.strata) · {name}",
         "tip_model_qwen4_gguf": "✔ Detected: Qwen4-35B-A3B (GGUF · Recommended){shards}{vision}",
+        "tip_model_nemochonk": "✔ Detected: Mistral 5 NemoChonk (Direct GGUF){shards}{vision}",
         "tip_model_flash": "✔ Detected: Flash-Next / Standard GGUF{shards}{vision}",
         "note_shards": " ({n} shards)",
         "note_vision": " · vision mmproj",
@@ -371,6 +449,7 @@ STRINGS = {
             "Flash-Next (GGUF)",
             "Qwen4-35B-A3B (GGUF · Rec.)",
             "Qwen4-35B-A3B (.strata)",
+            "Mistral 5 NemoChonk (GGUF)",
         ],
         "contexts": [
             "32768 (32K)",
@@ -678,8 +757,12 @@ class StrataImporterApp:
         self.active_page = "import"
         self.body_frame = None
 
-        # Optional tuning variables
+        # Optional tuning variables + per-model recommended preset
         self.enable_tuning_var = tk.BooleanVar(value=False)
+        self.current_preset_key = "flash_thinking"
+        self.preset_var = tk.StringVar(value=MODEL_PRESETS["flash_thinking"]["zh"])
+        self.preset_note_var = tk.StringVar(value=MODEL_PRESETS["flash_thinking"]["note_zh"])
+        self._user_edited_tuning = False
         self.fit_max_tokens_var = tk.BooleanVar(value=True)
         self.temp_var = tk.StringVar(value="1.0")
         self.top_p_var = tk.StringVar(value="0.95")
@@ -737,6 +820,8 @@ class StrataImporterApp:
         self.lang = new_lang
         self.mode_var.set(STRINGS[new_lang]["modes"][mode_idx])
         self.context_var.set(STRINGS[new_lang]["contexts"][ctx_idx])
+        self.preset_var.set(MODEL_PRESETS[self.current_preset_key][new_lang])
+        self.preset_note_var.set(MODEL_PRESETS[self.current_preset_key][f"note_{new_lang}"])
         if not self.is_running:
             self.status_var.set(self.t("status_done") if self.last_launcher else self.t("status_ready"))
         else:
@@ -1259,6 +1344,30 @@ class StrataImporterApp:
 
         tk.Label(hdr, text=self.t("tuning_sub"), font=F_BODY, bg=BG_APP, fg=TEXT_MUTED).pack(anchor="w", pady=(px(4), 0))
 
+        # Recommended Model Presets Card
+        preset_card = self._create_card(root_p, self.t("card_preset"))
+        tk.Label(preset_card, text=self.t("lbl_preset_pick"), font=F_LABEL, bg=BG_CARD, fg=TEXT_SUB).pack(anchor="w", pady=(0, px(6)))
+        preset_values = [MODEL_PRESETS[k][self.lang] for k in PRESET_KEYS]
+        preset_cb = ttk.Combobox(
+            preset_card,
+            textvariable=self.preset_var,
+            values=preset_values,
+            state="readonly",
+            style="Dark.TCombobox",
+            font=F_INPUT,
+        )
+        preset_cb.pack(fill="x")
+        preset_cb.bind("<<ComboboxSelected>>", self._on_preset_selected)
+        tk.Label(
+            preset_card,
+            textvariable=self.preset_note_var,
+            font=F_TIP,
+            bg=BG_CARD,
+            fg=ACCENT_TEXT,
+            anchor="w",
+            justify="left",
+        ).pack(anchor="w", pady=(px(6), 0))
+
         # Switch Card
         sw_card = self._create_card(root_p, self.t("card_switches"))
         sw_card.columnconfigure(0, weight=1)
@@ -1348,21 +1457,40 @@ class StrataImporterApp:
             e = self._create_entry(cell, var, mono=True)
             e.pack(fill="x", ipady=px(6))
 
+    def _apply_preset(self, preset_key: str, *, manual: bool = True):
+        if preset_key not in MODEL_PRESETS:
+            return
+        self.current_preset_key = preset_key
+        p = MODEL_PRESETS[preset_key]
+        self.preset_var.set(p[self.lang])
+        self.preset_note_var.set(p[f"note_{self.lang}"])
+        self.fit_max_tokens_var.set(bool(p["fit_max_tokens"]))
+        self.temp_var.set(p["temp"])
+        self.top_p_var.set(p["top_p"])
+        self.top_k_var.set(p["top_k"])
+        self.min_p_var.set(p["min_p"])
+        self.presence_penalty_var.set(p["pres"])
+        self.repetition_penalty_var.set(p["rep"])
+        self.vram_reserve_var.set(p["vram"])
+        self.pcie_frac_var.set(p["pcie"])
+        self.spec_min_p_var.set(p["spec"])
+        self.adapt_every_var.set(p["a_every"])
+        self.adapt_swaps_var.set(p["a_swaps"])
+        self.adapt_decay_var.set(p["a_decay"])
+        self.pool_workers_var.set(p["pool"])
+        if manual:
+            self._user_edited_tuning = True
+
+    def _on_preset_selected(self, _=None):
+        chosen = self.preset_var.get()
+        for k in PRESET_KEYS:
+            if MODEL_PRESETS[k][self.lang] == chosen:
+                self._apply_preset(k, manual=True)
+                break
+
     def _reset_tuning_defaults(self):
-        self.fit_max_tokens_var.set(True)
-        self.temp_var.set("1.0")
-        self.top_p_var.set("0.95")
-        self.top_k_var.set("20")
-        self.min_p_var.set("0.0")
-        self.presence_penalty_var.set("0.0")
-        self.repetition_penalty_var.set("1.0")
-        self.vram_reserve_var.set("700")
-        self.pcie_frac_var.set("0.20")
-        self.spec_min_p_var.set("0.50")
-        self.pool_workers_var.set("")
-        self.adapt_every_var.set("1")
-        self.adapt_swaps_var.set("160")
-        self.adapt_decay_var.set("0.97")
+        self._apply_preset(self.current_preset_key, manual=False)
+        self._user_edited_tuning = False
 
     # ── Page 3: Live Logs ────────────────────────────────────────────────────
     def _build_log_page(self):
@@ -1663,7 +1791,9 @@ class StrataImporterApp:
 
         if mode is None:
             sample_names = " ".join([f.name.lower() for f in main_ggufs] + [folder.name.lower()])
-            if "qwen4" in sample_names or "35b-a3b" in sample_names or "35b_a3b" in sample_names:
+            if "nemochonk" in sample_names:
+                mode = "nemochonk_gguf"
+            elif "qwen4" in sample_names or "35b-a3b" in sample_names or "35b_a3b" in sample_names:
                 mode = "qwen4_gguf"
             else:
                 mode = "gguf"
@@ -1673,18 +1803,32 @@ class StrataImporterApp:
             self.model_tip_lbl.configure(fg=WARN)
             self.side_model_dot.configure(fg=WARN)
             self.side_model_lbl.configure(text="Qwen4 .strata", fg=WARN)
+            if not self._user_edited_tuning:
+                self._apply_preset("qwen4_thinking", manual=False)
+        elif mode == "nemochonk_gguf":
+            shard_note = self.t("note_shards", n=len(main_ggufs)) if len(main_ggufs) > 1 else ""
+            self.detected_mode_var.set(self.t("tip_model_nemochonk", shards=shard_note, vision=vision_note))
+            self.model_tip_lbl.configure(fg=SUCCESS)
+            self.side_model_dot.configure(fg=SUCCESS)
+            self.side_model_lbl.configure(text="NemoChonk", fg=SUCCESS)
+            if not self._user_edited_tuning:
+                self._apply_preset("nemochonk", manual=False)
         elif mode == "qwen4_gguf":
             shard_note = self.t("note_shards", n=len(main_ggufs)) if len(main_ggufs) > 1 else ""
             self.detected_mode_var.set(self.t("tip_model_qwen4_gguf", shards=shard_note, vision=vision_note))
             self.model_tip_lbl.configure(fg=SUCCESS)
             self.side_model_dot.configure(fg=SUCCESS)
             self.side_model_lbl.configure(text="Qwen4 GGUF", fg=SUCCESS)
+            if not self._user_edited_tuning:
+                self._apply_preset("qwen4_thinking", manual=False)
         else:
             shard_note = self.t("note_shards", n=len(main_ggufs)) if len(main_ggufs) > 1 else ""
             self.detected_mode_var.set(self.t("tip_model_flash", shards=shard_note, vision=vision_note))
             self.model_tip_lbl.configure(fg=ACCENT_TEXT)
             self.side_model_dot.configure(fg=ACCENT_TEXT)
             self.side_model_lbl.configure(text="Flash-Next", fg=ACCENT_TEXT)
+            if not self._user_edited_tuning:
+                self._apply_preset("flash_thinking", manual=False)
 
     def _refresh_mtp_status(self):
         custom = self.mtp_file_var.get().strip().strip('"').strip("'")
@@ -1876,6 +2020,8 @@ class StrataImporterApp:
             mode_label = self.mode_var.get()
             if ".strata" in mode_label:
                 cli_mode = "qwen4_strata"
+            elif "NemoChonk" in mode_label:
+                cli_mode = "nemochonk_gguf"
             elif "Qwen4-35B-A3B (GGUF" in mode_label:
                 cli_mode = "qwen4_gguf"
             elif "GGUF" in mode_label:

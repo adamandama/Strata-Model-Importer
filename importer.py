@@ -172,9 +172,10 @@ def _is_auxiliary_strata(name: str) -> bool:
 
 def detect_model_mode(target: Path, runtime_dir: Path | None = None) -> str:
     """Auto-detect model format:
-    - 'qwen4_strata': Qwen4-35B-A3B .strata native container
-    - 'qwen4_gguf'  : Qwen4-35B-A3B GGUF (qwen4exp with 40/41 blocks or 256 experts, e.g. Unsloth/SC117)
-    - 'gguf'        : Flash-Next 125B / standard GGUF (native pack)
+    - 'qwen4_strata'   : Qwen4-35B-A3B .strata native container
+    - 'qwen4_gguf'     : Qwen4-35B-A3B GGUF (qwen4exp with 40/41 blocks or 256 experts, e.g. Unsloth/SC117)
+    - 'nemochonk_gguf' : Mistral 5 NemoChonk GGUF (general.architecture == 'nemochonk')
+    - 'gguf'           : Flash-Next 125B / standard GGUF (native pack)
     """
     if not target.exists():
         return "gguf"
@@ -186,7 +187,7 @@ def detect_model_mode(target: Path, runtime_dir: Path | None = None) -> str:
         if main_strata:
             return "qwen4_strata"
 
-    # Inspect GGUF header to distinguish Qwen4-35B-A3B (q4_lite: 40/41 layers, 256 experts) from Flash-Next (48 layers, 512 experts)
+    # Inspect GGUF header to distinguish NemoChonk, Qwen4-35B-A3B (q4_lite: 40/41 layers, 256 experts), and Flash-Next
     if runtime_dir and (runtime_dir / "tools" / "gguf_reader.py").is_file():
         if str(runtime_dir / "tools") not in sys.path:
             sys.path.insert(0, str(runtime_dir / "tools"))
@@ -199,6 +200,8 @@ def detect_model_mode(target: Path, runtime_dir: Path | None = None) -> str:
                     continue
                 gf = G.GGUFFile(f)
                 arch = gf.metadata.get("general.architecture", "")
+                if arch == "nemochonk":
+                    return "nemochonk_gguf"
                 if arch == "qwen4exp":
                     blocks = gf.metadata.get("qwen4exp.block_count")
                     experts = gf.metadata.get("qwen4exp.expert_count")
@@ -728,6 +731,367 @@ def _import_qwen4_gguf_model(
     return True
 
 
+def _detect_cuda_sm_arch() -> str:
+    """Detect local NVIDIA GPU compute capability for targeted fast compilation (e.g. 12.0 -> 120a)."""
+    try:
+        out = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+        archs = []
+        for line in out.splitlines():
+            m = re.match(r"^\s*(\d+)\.(\d+)\s*$", line)
+            if not m:
+                continue
+            major, minor = int(m.group(1)), int(m.group(2))
+            code = f"{major}{minor}"
+            if major >= 12:
+                code = f"{major}{minor}a"
+            if code not in archs:
+                archs.append(code)
+        if archs:
+            return ";".join(archs)
+    except Exception:
+        pass
+    return "86;89;120a"
+
+
+def _nemochonk_exe_supports_gguf(exe_path: Path) -> bool:
+    """Verify the installed strata-nemochonk binary is the GGUF-capable build (supports --mmproj / --elastic)."""
+    if not exe_path.is_file():
+        return False
+    try:
+        env = dict(os.environ)
+        env["PATH"] = str(exe_path.parent) + os.pathsep + env.get("PATH", "")
+        res = subprocess.run(
+            [str(exe_path), "--help"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=10,
+            env=env,
+        )
+        combined = (res.stdout or "") + "\n" + (res.stderr or "")
+        return "--mmproj" in combined or "--elastic" in combined
+    except Exception:
+        return False
+
+
+def _ensure_nemochonk_engine(runtime_dir: Path, repo_root: Path, python_exe: Path) -> Path | None:
+    """Ensure a GGUF-capable strata-nemochonk engine binary exists in <runtime_dir>/engine/.
+
+    If missing, automatically compiles engine/src/nemochonk/CMakeLists.txt (Strata >= 0.2.35+)
+    for the local NVIDIA GPU using MSVC + pip CUDA 13.0 (Windows) or system CUDA (Linux).
+    """
+    exe_name = "strata-nemochonk.exe" if os.name == "nt" else "strata-nemochonk"
+    eng_dir = runtime_dir / "engine"
+    eng_dir.mkdir(parents=True, exist_ok=True)
+    target_exe = eng_dir / exe_name
+
+    if _nemochonk_exe_supports_gguf(target_exe):
+        print(f"  [ok] Found GGUF-capable NemoChonk engine: {target_exe}")
+        return target_exe
+
+    src_dir = repo_root / "engine" / "src" / "nemochonk"
+    if not (src_dir / "CMakeLists.txt").is_file():
+        print(f"[Error] NemoChonk engine source not found at: {src_dir}")
+        print("        Please update your Strata folder to v0.2.41+ first.")
+        return None
+
+    sm_arch = _detect_cuda_sm_arch()
+    print(f"  -> GGUF-capable {exe_name} not found; building locally for CUDA SM={sm_arch} ...")
+    build_dir = repo_root / "build-nemochonk-importer"
+    if build_dir.exists():
+        shutil.rmtree(build_dir, ignore_errors=True)
+
+    if os.name == "nt":
+        vswhere = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft Visual Studio" / "Installer" / "vswhere.exe"
+        vcvars = None
+        if vswhere.is_file():
+            try:
+                inst = subprocess.check_output(
+                    [str(vswhere), "-all", "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"],
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                )
+                for line in inst.splitlines():
+                    cand = Path(line.strip()) / "VC" / "Auxiliary" / "Build" / "vcvars64.bat"
+                    if cand.is_file():
+                        vcvars = cand
+                        break
+            except Exception:
+                pass
+        if vcvars is None:
+            print("[Error] Visual Studio 2022 C++ Build Tools (vcvars64.bat) not found.")
+            print("        Install Visual Studio Build Tools (Desktop development with C++) and retry.")
+            return None
+
+        cu13 = python_exe.parent.parent / "Lib" / "site-packages" / "nvidia" / "cu13"
+        if not (cu13 / "bin" / "nvcc.exe").is_file() or not (python_exe.parent / "cmake.exe").is_file():
+            print("  -> Installing CUDA 13.0 compiler (nvcc/nvvm/crt/cccl) + cmake + ninja into Strata .venv ...")
+            pip_cmd = [
+                str(python_exe), "-m", "pip", "install",
+                "nvidia-cuda-nvcc==13.0.*",
+                "nvidia-nvvm==13.0.*",
+                "nvidia-cuda-crt==13.0.*",
+                "nvidia-cuda-cccl==13.0.*",
+                "nvidia-cuda-runtime==13.0.*",
+                "nvidia-cublas==13.0.*",
+                "cmake", "ninja",
+            ]
+            if subprocess.run(pip_cmd).returncode != 0:
+                print("[Error] Failed to install CUDA 13.0 build packages into Strata .venv.")
+                return None
+
+        venv_scripts = python_exe.parent
+        build_bat = repo_root / "_build_nemochonk_tmp.bat"
+        gen_lib_py = (
+            "import subprocess, re, pathlib; "
+            f"cu=pathlib.Path(r'{cu13}'); "
+            "[ (lambda dll, lib: ("
+            "open(cu/'lib'/'x64'/(lib+'.def'),'w').write('LIBRARY '+dll.name+'\\nEXPORTS\\n'+'\\n'.join(re.findall(r'^\\s*\\d+\\s+[0-9A-Fa-f]+\\s+[0-9A-Fa-f]+\\s+([A-Za-z0-9_@?]+)', subprocess.check_output(['dumpbin','/exports',str(dll)], text=True), re.M))+'\\n'), "
+            "subprocess.check_call(['lib','/nologo','/machine:x64','/def:'+str(cu/'lib'/'x64'/(lib+'.def')),'/out:'+str(cu/'lib'/'x64'/(lib+'.lib'))])"
+            "))(cu/'bin'/'x86_64'/(lib+'64_13.dll'), lib) for lib in ('cublas','cublasLt') ]"
+        )
+        bat_text = (
+            "@echo off\r\n"
+            f'call "{vcvars}"\r\n'
+            "if errorlevel 1 exit /b 1\r\n"
+            f'set "CU13={cu13}"\r\n'
+            f'set "PATH={venv_scripts};%CU13%\\bin;%CU13%\\bin\\x86_64;%CU13%\\nvvm\\bin;%PATH%"\r\n'
+            'set "CUDA_PATH=%CU13%"\r\n'
+            'if not exist "%CU13%\\lib\\x64\\cublas.lib" (\r\n'
+            f'  "{python_exe}" -c "{gen_lib_py}"\r\n'
+            "  if errorlevel 1 exit /b 1\r\n"
+            ")\r\n"
+            f'cd /d "{repo_root}"\r\n'
+            f'cmake -S "{src_dir}" -B "{build_dir}" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES="{sm_arch}" -DCUDAToolkit_ROOT="%CU13%" -DCMAKE_CUDA_COMPILER="%CU13%\\bin\\nvcc.exe"\r\n'
+            "if errorlevel 1 exit /b 1\r\n"
+            f'cmake --build "{build_dir}" --target strata-nemochonk -j\r\n'
+        )
+        build_bat.write_bytes(bat_text.encode("utf-8"))
+        try:
+            res = subprocess.run(["cmd.exe", "/c", str(build_bat)])
+        finally:
+            build_bat.unlink(missing_ok=True)
+        if res.returncode != 0:
+            print("[Error] Local compilation of strata-nemochonk.exe failed.")
+            shutil.rmtree(build_dir, ignore_errors=True)
+            return None
+
+        shutil.copy2(build_dir / exe_name, target_exe)
+        cu13_dll_dir = cu13 / "bin" / "x86_64"
+        for dll in ("cudart64_13.dll", "cublas64_13.dll", "cublasLt64_13.dll"):
+            src_dll = cu13_dll_dir / dll
+            if src_dll.is_file() and not (eng_dir / dll).is_file():
+                shutil.copy2(src_dll, eng_dir / dll)
+        shutil.rmtree(build_dir, ignore_errors=True)
+        print(f"  [ok] Built and installed: {target_exe}")
+        return target_exe
+
+    cfg_cmd = [
+        "cmake", "-S", str(src_dir), "-B", str(build_dir), "-G", "Ninja",
+        "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_CUDA_ARCHITECTURES={sm_arch}",
+    ]
+    if subprocess.run(cfg_cmd, cwd=str(repo_root)).returncode != 0:
+        print("[Error] CMake configure failed for strata-nemochonk (ensure CUDA Toolkit, cmake, ninja are installed).")
+        shutil.rmtree(build_dir, ignore_errors=True)
+        return None
+    if subprocess.run(["cmake", "--build", str(build_dir), "--target", "strata-nemochonk", "-j"], cwd=str(repo_root)).returncode != 0:
+        print("[Error] Build failed for strata-nemochonk.")
+        shutil.rmtree(build_dir, ignore_errors=True)
+        return None
+    shutil.copy2(build_dir / exe_name, target_exe)
+    os.chmod(target_exe, 0o755)
+    shutil.rmtree(build_dir, ignore_errors=True)
+    print(f"  [ok] Built and installed: {target_exe}")
+    return target_exe
+
+
+def _prepare_nemochonk_tokenizer(runtime_dir: Path, model_folder: Path, pack_dir: Path, data_dir: Path, python_exe: Path) -> Path:
+    """Ensure <pack_dir>/tokenizer-serve/vocab.json exists for Strata serve/nemochonk_kind.py."""
+    serve_tok = pack_dir / "tokenizer-serve"
+    if (serve_tok / "vocab.json").is_file():
+        print(f"  [ok] Existing NemoChonk tokenizer found: {serve_tok}")
+        return serve_tok
+
+    pack_dir.mkdir(parents=True, exist_ok=True)
+    serve_tok.mkdir(parents=True, exist_ok=True)
+    script = (
+        "import sys, os\n"
+        "from pathlib import Path\n"
+        f"os.chdir(r'{runtime_dir}')\n"
+        f"sys.path.insert(0, r'{runtime_dir}')\n"
+        f"sys.path.insert(0, r'{runtime_dir / 'tools'}')\n"
+        "import nemochonk_tokenizer as NT\n"
+        f"model_dir = Path(r'{model_folder}')\n"
+        f"pack_dir = Path(r'{pack_dir}')\n"
+        f"serve_tok = Path(r'{serve_tok}')\n"
+        f"bundled_ct = Path(r'{runtime_dir / 'tests' / 'data' / 'nemochonk' / 'chat_template.jinja'}')\n"
+        "if (model_dir / 'tokenizer.json').is_file():\n"
+        "    ct = (model_dir / 'chat_template.jinja') if (model_dir / 'chat_template.jinja').is_file() else bundled_ct\n"
+        "    NT.convert_files(model_dir / 'tokenizer.json', ct, serve_tok)\n"
+        "elif (model_dir / 'tekken.json').is_file():\n"
+        "    ct = (model_dir / 'chat_template.jinja') if (model_dir / 'chat_template.jinja').is_file() else bundled_ct\n"
+        "    NT.convert_tekken(model_dir / 'tekken.json', serve_tok, ct.read_text(encoding='utf-8') if ct.is_file() else None)\n"
+        "else:\n"
+        "    import setup as S\n"
+        "    class _A:\n"
+        "        source = 'auto'\n"
+        "        yes = True\n"
+        "    raw_tok = S.nemochonk_tokenizer_files(_A(), pack_dir, False)\n"
+        "    ct = (raw_tok / 'chat_template.jinja') if (raw_tok / 'chat_template.jinja').is_file() else bundled_ct\n"
+        "    NT.convert_files(raw_tok / 'tokenizer.json', ct, serve_tok)\n"
+        "assert (serve_tok / 'vocab.json').is_file(), 'vocab.json not generated'\n"
+    )
+    print("  -> Preparing NemoChonk Tekken v15 tokenizer for Strata serve ...")
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+    res = subprocess.run([str(python_exe), "-c", script], env=env)
+    if res.returncode != 0 or not (serve_tok / "vocab.json").is_file():
+        raise RuntimeError("Failed to prepare NemoChonk tokenizer (vocab.json missing).")
+    print(f"  [ok] NemoChonk tokenizer ready: {serve_tok}")
+    return serve_tok
+
+
+def _import_nemochonk_gguf_model(
+    runtime_dir: Path,
+    repo_root: Path,
+    model_path: Path,
+    data_dir: Path,
+    python_exe: Path,
+    custom_tag: str | None = None,
+    context_length: int = 131072,
+    port: int = 8080,
+    mtp_file_override: Path | None = None,
+    tuning: dict | None = None,
+) -> bool:
+    """Import a Mistral 5 NemoChonk community GGUF (single or multi-shard, e.g. MXFP4_MOE / UD-Q4_K_XL)."""
+    print("  Model Mode     : Mistral 5 NemoChonk (Direct GGUF via strata-nemochonk)")
+
+    if model_path.is_file():
+        s1_path = model_path.resolve()
+        model_folder = s1_path.parent
+    else:
+        model_folder = model_path.resolve()
+        cands = sorted(model_folder.glob("*-00001-of-*.gguf")) or sorted(
+            f for f in model_folder.glob("*.gguf")
+            if not (f.name.lower().startswith(("mmproj", "mtp")) or "refusal-direction" in f.name.lower() or "-lora-" in f.name.lower())
+        )
+        if not cands:
+            print(f"[Error] No main NemoChonk GGUF file found in: {model_folder}")
+            return False
+        s1_path = cands[0]
+
+    print(f"  Main GGUF      : {s1_path.name}")
+
+    mmproj = next(iter(sorted(model_folder.glob("mmproj*.gguf")) or sorted(model_folder.glob("*mmproj*.gguf"))), None)
+    if mmproj:
+        print(f"  Vision mmproj  : {mmproj.name}")
+
+    mtp_gguf = None
+    if mtp_file_override and mtp_file_override.is_file():
+        mtp_gguf = mtp_file_override.resolve()
+    else:
+        mtp_gguf = next(iter(sorted(model_folder.glob("mtp*.gguf")) or sorted(model_folder.glob("*mtp*.gguf"))), None)
+    if mtp_gguf:
+        print(f"  MTP Draft GGUF : {mtp_gguf.name}")
+
+    if custom_tag:
+        tag = sanitize_name(custom_tag)
+    else:
+        stem = re.sub(r"-00001-of-\d{5}", "", s1_path.stem)
+        stem = re.sub(r"-(MXFP4_MOE|UD-Q\d_K_XL|Q\d_K_[MS]|IQ\d_[A-Z]+)$", "", stem, flags=re.I)
+        tag = sanitize_name(stem) or "nemochonk_custom"
+    print(f"  Target Tag     : {tag}")
+
+    print("\n[Step 1/3] Checking / Building GGUF-capable strata-nemochonk engine ...")
+    exe_path = _ensure_nemochonk_engine(runtime_dir, repo_root, python_exe)
+    if exe_path is None:
+        return False
+
+    print("\n[Step 2/3] Preparing NemoChonk tokenizer ...")
+    pack_dir = data_dir / "packs" / tag
+    try:
+        serve_tok = _prepare_nemochonk_tokenizer(runtime_dir, model_folder, pack_dir, data_dir, python_exe)
+    except Exception as e:
+        print(f"[Error] {e}")
+        return False
+
+    print("\n[Step 3/3] Generating Strata configuration and launch scripts ...")
+    vram_reserve_gb = "1.5"
+    tuning = tuning or {}
+    raw_eng = tuning.get("engine_args", {})
+    if raw_eng.get("--vram-reserve-mib"):
+        try:
+            mib = float(raw_eng["--vram-reserve-mib"])
+            vram_reserve_gb = f"{max(0.5, mib / 1024.0):.2f}".rstrip("0").rstrip(".")
+        except ValueError:
+            pass
+
+    args = [
+        "--model", str(s1_path),
+        "--gpus", "1",
+        "--gpu-ids", "0",
+        "--ctx", str(context_length),
+        "--elastic", "1",
+        "--promote", "3",
+        "--vram-reserve-gb", vram_reserve_gb,
+    ]
+    if mtp_gguf:
+        args.extend(["--mtp", "1", "--mtp-gguf", str(mtp_gguf), "--mtp-depth", "2"])
+    else:
+        args.extend(["--mtp", "0"])
+    if mmproj:
+        args.extend(["--mmproj", str(mmproj)])
+
+    cfg: dict = {
+        "exe": str(exe_path),
+        "args": args,
+        "cwd": str(runtime_dir),
+        "tokenizer": str(serve_tok),
+        "model_name": tag,
+        "arch": "nemochonk",
+        "family": "nemochonk",
+        "log": str(data_dir / f"strata-{tag}.log"),
+        "lib_dirs": [str(exe_path.parent)],
+        "port": port,
+        "drafting": "on" if mtp_gguf else "off",
+        "fit_max_tokens": True,
+        "sampling": {
+            "temperature": 1.0,
+            "top_p": 1.0,
+            "min_p": 0.005,
+        },
+    }
+
+    if tuning:
+        if "fit_max_tokens" in tuning and tuning["fit_max_tokens"] is not None:
+            cfg["fit_max_tokens"] = bool(tuning["fit_max_tokens"])
+        if tuning.get("sampling"):
+            cfg["sampling"].update(tuning["sampling"])
+
+    config_path = runtime_dir / f"strata-{tag}.json"
+    config_path.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"  [ok] Config created: {config_path}")
+
+    _write_launchers(runtime_dir, python_exe, config_path, tag, port)
+
+    print("\n" + "=" * 60)
+    print("      NemoChonk Import Successfully Completed! / 导入成功！")
+    print("=" * 60)
+    print(f"Model Identifier : {tag}")
+    print(f"Config File      : {config_path.name}")
+    if os.name == "nt":
+        print(f"Launch via       : run-{tag}.bat")
+    print("=" * 60)
+    return True
+
+
 def import_model(
     strata_dir: Path,
     model_path: Path,
@@ -797,6 +1161,19 @@ def import_model(
             context_length=context_length,
             port=port,
             force_repack=force_repack,
+            tuning=tuning,
+        )
+    if resolved_mode == "nemochonk_gguf":
+        return _import_nemochonk_gguf_model(
+            runtime_dir=runtime_dir,
+            repo_root=repo_root,
+            model_path=model_path,
+            data_dir=data_dir,
+            python_exe=python_exe,
+            custom_tag=custom_tag,
+            context_length=context_length,
+            port=port,
+            mtp_file_override=mtp_file_override,
             tuning=tuning,
         )
 
@@ -1149,7 +1526,7 @@ def main():
     parser = argparse.ArgumentParser(description="Universal Model Importer for Strata")
     parser.add_argument("--strata-dir", help="Path to the Strata project directory (supports both >= 0.2.16 terminal/ layout and legacy layout)")
     parser.add_argument("--model-path", help="Path to model GGUF/.strata file or directory")
-    parser.add_argument("--mode", choices=["auto", "gguf", "qwen4_gguf", "qwen4_strata"], default="auto", help="Model format mode (default: auto)")
+    parser.add_argument("--mode", choices=["auto", "gguf", "qwen4_gguf", "qwen4_strata", "nemochonk_gguf"], default="auto", help="Model format mode (default: auto)")
     parser.add_argument("--name", help="Custom model identifier (e.g. my_abliterated)")
     parser.add_argument("--context", type=int, default=131072, help="Context length (default: 131072)")
     parser.add_argument("--port", type=int, default=8080, help="Web/API port (default: 8080)")
