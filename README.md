@@ -24,6 +24,19 @@
    (no CLI, no JSON, nothing leaves your machine)
 ```
 
+> ### 📌 Latest Status / 版本与实测速览
+>
+> - **Compatible Strata / 适配版本**：已全面兼容 **Strata v0.2.16 – v0.2.41+**（引擎 `0.1.93`）与旧版目录结构。
+> - **Supported Models / 最新支持模型**：
+>   - 🆕 **Mistral 5 NemoChonk-Nano-95B-A7B（GGUF 直读）**：支持社区 / Heretic 消融版 `MXFP4_MOE` 多分卷 GGUF + `mmproj` 视觉 + Tekken v15 分词器；本地缺少支持直读 GGUF 的引擎时，自动按显卡算力本地编译 `strata-nemochonk`。
+>   - **Qwen4-35B-A3B**：强烈推荐 GGUF（如 Unsloth / SC117 `UD-Q4_K_XL`，支持 `mmproj` 视觉与完整 GPU+内存卸载），亦兼容 `.strata`。
+>   - **Qwen3.8-Flash-Next 125B**：完整支持社区 GGUF（分卷 `--ple-gguf`）+ MTP / DFlash2 投机解码。
+> - **GUI Highlights / 界面升级**：全新 4K 高分屏原生锐利深色侧边栏界面（模型导入 / 高级调优 / 运行日志），支持**中英双语实时切换**、全路径实时元数据校验，内置 **6 套官方模型卡推荐采样预设**（支持自由微调）。
+> - **Verified Hardware / 实机测试参考**（RTX 5090 D 24 GB + 96 GB RAM，Windows 11）：
+>   - `Qwen4-35B-A3B`（`UD-Q4_K_XL` GGUF，262K 上下文）：约 **170 tok/s**
+>   - `Qwen3.8-Flash-Next 125B`（`IQ3_S` GGUF，262K 上下文）：约 **120 tok/s**
+>   - `NemoChonk-Nano-95B-A7B-Heretic`（`MXFP4_MOE` 2 分卷 GGUF + `mmproj-BF16`，128K 上下文）：已在本地编译 `strata-nemochonk 0.1.93`（`sm_120a`）实测通过（约 30 秒加载，文本 + 视觉 + 思考链均正常）
+
 ---
 
 ## English
